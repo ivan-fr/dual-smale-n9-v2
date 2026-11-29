@@ -1,6 +1,10 @@
 # Dual Smale Mean Value Conjecture for Degree $n = 9$ — 100% Pure Lean 4 Kernel Proof
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24646133.svg)](https://doi.org/10.5281/zenodo.24646133)
+
 **Author:** Ivan Besevic (ESIEE-IT, France) — `ivan.besevic@edu.esiee-it.fr` — ORCID [0009-0004-4124-1465](https://orcid.org/0009-0004-4124-1465)
+
+**Zenodo Preprint & Archive:** [https://zenodo.org/records/24646133](https://zenodo.org/records/24646133) (DOI: `10.5281/zenodo.24646133`, Concept DOI: `10.5281/zenodo.24646132`)
 
 Complete, unconditional, **100% pure Lean 4.36.0 kernel proof** of the **Dual Smale Mean Value Conjecture** for all complex polynomials of degree $n = 9$, together with strict uniqueness of the extremal family $P_9(z) = \frac{1 - (1 - c z)^9}{9 c}$:
 
