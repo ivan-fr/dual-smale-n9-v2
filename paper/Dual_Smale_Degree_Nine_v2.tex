@@ -1,0 +1,554 @@
+\documentclass[11pt,a4paper]{amsart}
+
+\usepackage{amsmath,amssymb,amsthm,booktabs,microtype,hyperref}
+\usepackage[margin=1in]{geometry}
+\sloppy
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\D}{\mathbb{D}}
+\newcommand{\cD}{\overline{\mathbb{D}}}
+\DeclareMathOperator{\RePart}{Re}
+\DeclareMathOperator{\ImPart}{Im}
+
+\title[A Pure Lean 4 Proof of the Dual Smale Conjecture for Degree Nine]{%
+  The Dual Smale Mean Value Conjecture for Degree Nine:\\
+  A Complete Pure Lean 4 Kernel Proof via Hybrid Two-Variable\\
+  Grace--Walsh--Szego Collapse}
+
+\author{Ivan Besevic}
+\address{ESIEE-IT, France}
+\email{ivan.besevic@edu.esiee-it.fr}
+
+\subjclass[2020]{Primary 30C10, 30C15; Secondary 68V20, 65G20}
+\keywords{Dual Smale mean value conjecture, critical points of polynomials,
+Grace--Walsh--Szego coincidence theorem, Schur--Cohn criterion, Lean 4 formalization}
+
+\begin{document}
+
+\begin{abstract}
+Let $P(z) = z + a_2 z^2 + \dots + a_n z^n \in \C[z]$ be a complex polynomial of
+degree $n \ge 2$ with $a_n \ne 0$. The Dual Smale Mean Value Conjecture
+(Dubinin--Sugawa and Ng, 2009) asserts that
+\[
+  \max_{P'(\zeta)=0} \left|\frac{P(\zeta)}{\zeta}\right| \ge \frac{1}{n},
+\]
+with equality if and only if $P(z) = \frac{1 - (1 - c z)^n}{n c}$ for some
+$c \in \C \setminus \{0\}$. Beyond the single-point barrier at degree $n = 8$,
+degree $n = 9$ introduces a sharper qualitative obstruction: the single-variable
+Grace--Walsh--Szego (GWS) envelope $H_9(a, v)$ satisfies $H_9(0, v) = G_8(v)$
+with $\min_{|v|\le 1} 9|H_9(0, v)| \approx 0.7794 < 1$, while $9|G_9(w)|$
+plunges to $\approx 0.0173$ near $|w| = 1$, $\arg(w) \approx \pm 79.1^\circ$ in
+$14$ real dimensions ($\cD^7$).
+
+In Version~1 of this work, the conjecture at $n = 9$ was proved by combining a
+Lean~4 formalization of the analytic framework with an external outward-rounded
+Rust branch-and-bound certifier over $107{,}256{,}687$ nodes in $14$ real
+dimensions. In the present paper, we \emph{eliminate the external Rust verifier
+completely} and establish a 100\% self-contained, unconditional proof verified
+entirely inside the Lean~4.36.0 C++ kernel
+(\texttt{DualSmale.dual\_smale\_degree\_9\_complete}), with zero \texttt{sorry},
+zero \texttt{admit}, zero \texttt{native\_decide}, and strictly the three
+standard axioms \texttt{[propext, Classical.choice, Quot.sound]}.
+
+The complete elimination of external code rests on five mathematical and
+algorithmic reductions:
+(i) a \emph{Hybrid Two-Variable GWS Collapse} that fixes the three
+largest-reciprocal critical points $(1, w_2, w_3)$ and collapses the remaining
+five critical points simultaneously across either complex linear combinations
+$\alpha_1 Q_1 + \alpha_2 Q_2 + \alpha_3 Q_3$ on $\overline{D}(0, |w_3|)$ or an
+exact unit-disk \emph{pure-$Q_3$ change of variables} $u_i = z_i / w_3 \in \cD$
+(quadratic in $w_3^{-1}$), reducing the global search space from $14\text{D}$ to
+$4\text{D}$ and compressing the certificate by a factor of $1{,}072\times$ (from
+$107{,}256{,}687$ nodes to $100{,}006$ exact-integer leaves);
+(ii) an exact \emph{Stage~1d inner-radius cut} $|w_3| \le 161/200$ proved via
+$6$-variable GWS on $\overline{D}(0, 161/200)$ in just $26$ leaves, bypassing
+the $H_9(0, v) = G_8(v)$ singularity barrier without any inversion-GWS stage;
+(iii) an expanded analytic Stage~0 local theorem proving $9|H_9(a, v)| > 1$ on
+the asymmetric polydisk $|a - 1| \le 1/30$, $|v - 1| \le 1/5$, coupled with
+affine homotopy and the strict Maximum Modulus Principle to close the entire
+neighborhood $|a - 1| \le 1/30$, $|v| \le 1$ in $2$ leaves;
+(iv) an \emph{adaptive zero-trigonometry stereographic Pythagorean unit-circle
+bisector} using exact rational points
+$u = \pm((q^2 - p^2) + 2 i p q)/(q^2 + p^2)$ with zero precomputed grid tables,
+fused polynomial-and-derivative evaluation, and exact integer Schur--Cohn
+zero-freeness up to degree~$7$; and
+(v) a zero-Mathlib kernel architecture (\texttt{DualSmale9.PureKernel}) splitting
+all $100{,}006$ leaves across $520$ pure-\texttt{Init} certificate modules
+checked in parallel via \texttt{by decide +kernel}.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+In 1981, Smale~\cite{Smale1981} posed his mean value conjecture: for every
+complex polynomial $P(z) = z + a_2 z^2 + \dots + a_n z^n$ of degree $n \ge 2$,
+does there exist a critical point $\zeta$ with $|P(\zeta)/\zeta| \le 1 - 1/n$?
+In 2026, the primal conjecture was disproved with sharp global supremum
+$K^* = 4$~\cite{AdamczewskiColbrook2026,Goel2026}.
+
+By contrast, the \emph{Dual Smale Mean Value Conjecture}, formulated
+independently by Dubinin--Sugawa~\cite{DubininSugawa2009} and
+Ng~\cite{Ng2009}, asserts the reverse sharp lower bound on the \emph{maximum}
+over all critical points. The conjecture was established for $n \le 7$ by
+Hinkkanen, Kayumov, and Khammatova~\cite{HKK2025}, for odd polynomials of
+arbitrary degree by Tang~\cite{Tang2025}, up to the asymptotic lower bound
+$(n - 1/2)^{1/n}/n^2$ by Jatar and Ng~\cite{JatarNg2026}, and for degree
+$n = 8$ via a 100\% pure Lean~4 kernel proof in our companion
+work~\cite{Besevic2026n8v2}.
+
+\begin{theorem}[Main Theorem --- Unconditional Pure Lean~4 Proof for $n = 9$]
+\label{thm:main}
+Let $P(z) = z + a_2 z^2 + \dots + a_9 z^9 \in \C[z]$ be any complex polynomial
+of degree $9$ with $a_9 \ne 0$. Then
+\begin{equation}\label{eq:dual-smale-9}
+  \max_{P'(\zeta) = 0} \left|\frac{P(\zeta)}{\zeta}\right| \ge \frac{1}{9}.
+\end{equation}
+Moreover, equality holds in~\eqref{eq:dual-smale-9} if and only if
+$P(z) = \frac{1 - (1 - c z)^9}{9 c}$ for some $c \in \C \setminus \{0\}$.
+\end{theorem}
+
+Writing the eight nonzero critical points of $P$ in reciprocal form
+$w_j = 1/\zeta_j \in \C \setminus \{0\}$ ($j \in \{0, \dots, 7\}$) so that
+$P'(z) = \prod_{k=0}^{7} (1 - w_k z)$, Theorem~\ref{thm:main} is formalized
+verbatim in Lean~4.36.0 (\texttt{DualSmale9/DualSmaleNineComplete.lean}) as:
+\begin{verbatim}
+theorem dual_smale_degree_9_complete
+    (w : Fin 8 -> C) (hw : forall j, w j != 0) :
+    (exists j : Fin 8, 1 < ||(9 : C) * dualSmaleQuotient 9 w j||) \/
+    (forall j : Fin 8, w j = w 0)
+\end{verbatim}
+This theorem is verified \emph{entirely} inside the Lean~4.36.0 C++ kernel,
+with zero external Rust, C, or Python code in the trusted computing base, zero
+\texttt{native\_decide} (\texttt{Lean.ofReduceBool}), and depending strictly on
+the three standard axioms \texttt{[propext, Classical.choice, Quot.sound]}.
+
+\subsection{Degree \texorpdfstring{$n = 9$}{n = 9}: The Qualitative Singularity Barrier}
+Normalizing by a minimal-modulus critical point $\zeta_0 = 1$, the remaining
+seven reciprocal critical points $w = (w_1, \dots, w_7)$ lie in $\cD$, and
+\[
+  280 \cdot 9 \cdot P(1)
+  = 1260 - 420 e_1 + 210 e_2 - 126 e_3 + 84 e_4 - 60 e_5 + 45 e_6 - 35 e_7,
+\]
+where $e_m = e_m(w_1, \dots, w_7)$ is the $m$-th elementary symmetric
+polynomial. Two sharp obstructions separate $n = 9$ from $n = 8$:
+\begin{enumerate}
+  \item \emph{Deep single-point collapse}: the $7$-variable GWS diagonal
+    $9|G_9(v)| = |280\cdot 9 P(1)|_{(v,\dots,v)} / 280$ plunges to
+    $\approx 0.0173$ near $|v| = 1$, $\arg(v) \approx \pm 79.1^\circ$ (versus
+    $0.6928$ at $n = 8$).
+  \item \emph{Origin singularity of $H_9$}: fixing one critical point $a$ and
+    collapsing the other six to $v \in \cD$ yields the degree-$6$ envelope
+    $H_9(a, v)$, which satisfies $H_9(0, v) = 280 \cdot 9 \cdot G_8(v)$ and
+    therefore dips to $\min_{|v| \le 1} |H_9(0, v)| / 280 \approx 0.7794 < 1$.
+    Consequently, unlike $n = 8$ where $C_+ \subset \cD$ was bounded away from
+    the origin by $y \ge 0.422$, at $n = 9$ the danger region of $H_9(\cdot, \cD)$
+    engulfs the entire disk $|a| \le 0.805$!
+\end{enumerate}
+
+Table~\ref{tab:v1-vs-v2} summarizes the architectural leap from our Version~1
+hybrid proof~\cite{Besevic2026n9v1} to the present Version~2 pure Lean~4 kernel
+proof.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Comparison between Version~1 (hybrid Lean~4 + Rust) and Version~2
+(100\% pure Lean~4.36.0 kernel) for degree $n = 9$.}
+\label{tab:v1-vs-v2}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Dimension & Version~1 (Hybrid) & Version~2 (100\% Pure Lean~4) \\
+\midrule
+Trusted base & Lean~4 + 1,927-line Rust binary & \textbf{Lean~4.36.0 kernel only} \\
+Search space & 14 real dims ($w_1, \dots, w_7 \in \cD^7$) & \textbf{4 real dims} ($(w_2, w_3) \in C_+^{(9)} \times C_\pm^{(9)}$) \\
+Origin barrier & 2-Block Inversion GWS & \textbf{Stage~1d cut $|w_3| \le 161/200$ ($26$ leaves)} \\
+Arithmetic & IEEE-754 \texttt{f64} outward rounding & \textbf{Exact $\Z$ fixed-point ($S = 2^{20}$)} \\
+Circle engine & Fixed polar boxes + trig & \textbf{Adaptive stereographic bisection (zero trig)} \\
+Stage~0 ball & $\max(|a-1|, |v-1|) \le 1/100$ & \textbf{$|a-1| \le 1/30,\; |v-1| \le 1/5$ ($2$ leaves)} \\
+Cert.\ leaves & $107{,}256{,}687$ nodes & \textbf{$100{,}006$ exact-$\Z$ leaves ($1{,}072\times$ less)} \\
+Proof engine & 2,000 lines (28 theorems) & \textbf{9,350 lines + 520 pure-kernel cert modules} \\
+Axioms & \texttt{propext, Classical.choice, Quot.sound} & \textbf{\texttt{propext, Classical.choice, Quot.sound}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Hybrid Two-Variable Grace--Walsh--Szego Collapse (\texorpdfstring{$14\text{D} \to 4\text{D}$}{14D to 4D})}
+\label{sec:twovar}
+
+As in degree $n = 8$, we order the eight reciprocal critical points so that
+$w_0 = 1 \ge |w_2| \ge |w_3| \ge \max_{0 \le i \le 4} |z_i|$ (with
+$\ImPart(w_2) \ge 0$ by conjugation invariance) and collapse the five remaining
+critical points $(z_0, z_1, z_2, z_3, z_4)$ simultaneously into a single
+complex variable $v$. At degree $n = 9$, clearing denominators by
+$2520 = 280 \cdot 9$ yields three exact-integer degree-$5$ polynomials
+\begin{align}
+  J_0^{(9)}(v) &= 1260 - 2100 v + 2100 v^2 - 1260 v^3 + 420 v^4 - 60 v^5, \nonumber\\
+  J_1^{(9)}(v) &= -420 + 1050 v - 1260 v^2 + 840 v^3 - 300 v^4 + 45 v^5, \label{eq:J9-polys}\\
+  J_2^{(9)}(v) &= 210 - 630 v + 840 v^2 - 600 v^3 + 225 v^4 - 35 v^5. \nonumber
+\end{align}
+For $w_2, w_3 \in \C \setminus \{0\}$ and $v \in \C$, define the three
+diagonalized leading quotients
+\begin{align}
+  Q_1(w_2, w_3, v) &:= J_0^{(9)}(v) + (w_2 + w_3) J_1^{(9)}(v) + w_2 w_3 J_2^{(9)}(v), \nonumber\\
+  Q_2(w_2, w_3, v) &:= Q_1\!\left(\frac{1}{w_2},\, \frac{w_3}{w_2},\, \frac{v}{w_2}\right), \label{eq:Q9}\\
+  Q_3(w_2, w_3, v) &:= Q_2(w_3, w_2, v). \nonumber
+\end{align}
+Every linear combination $\alpha_1 Q_1 + \alpha_2 Q_2 + \alpha_3 Q_3$ is
+symmetric multiaffine of degree~$5$ in $(z_0, \dots, z_4)$ before
+diagonalization, giving two complementary certificate modes on the same $4\text{D}$
+box $(w_2, w_3)$:
+
+\begin{theorem}[Hybrid Two-Variable GWS Collapse for $n = 9$]
+\label{thm:hybrid-gws}
+Let $w_2, w_3 \in \C \setminus \{0\}$ and $z \in \C^5$ satisfy
+$|z_i| \le |w_3|$ for all $i \in \{0, \dots, 4\}$, and set
+$w = (1, w_2, w_3, z_0, z_1, z_2, z_3, z_4)$.
+\begin{enumerate}
+  \item \textbf{Simultaneous Linear-Combination Mode (\texttt{.leaf})}:
+    Let $R_3 \ge |w_3|$ with $R_3 > 0$. If there exist weights
+    $\alpha_1, \alpha_2, \alpha_3 \in \C$ such that
+    \[
+      \bigl|\alpha_1 Q_1(w_2, w_3, v) + \alpha_2 Q_2(w_2, w_3, v)
+            + \alpha_3 Q_3(w_2, w_3, v)\bigr|
+      > 280\,(|\alpha_1| + |\alpha_2| + |\alpha_3|)
+    \]
+    for all $|v| \le R_3$, then $\max_{j \in \{0, 1, 2\}} |9 q_j(w)| > 1$.
+  \item \textbf{Pure-$Q_3$ Unit-Disk Mode (\texttt{.leafQ3})}:
+    Under the exact rescaling $u_i := z_i / w_3 \in \cD$ ($i = 0, \dots, 4$),
+    the third quotient $2520\, q_2(w)$ collapses to the degree-$5$ polynomial
+    \[
+      \widetilde{Q}_3(w_2, w_3, u)
+      := Q_3(w_2, w_3, w_3 u)
+      = \sum_{k=0}^{5} \Bigl(A_0[k] + A_1[k](1 + w_2) w_3^{-1}
+                             + A_2[k]\, w_2 w_3^{-2}\Bigr) u^k,
+    \]
+    which is \emph{only quadratic} in $w_3^{-1}$ (versus degree~$7$ in $w_3^{-1}$
+    before rescaling!). If $|\widetilde{Q}_3(w_2, w_3, u)| > 280$ for all
+    $u \in \cD$, then $|9 q_2(w)| > 1$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Part~(1) applies $5$-variable GWS (\texttt{grace\_walsh\_szego\_disk}) on
+$\overline{D}(0, R_3)$ to the symmetric multiaffine form
+$2520(\alpha_1 q_0 + \alpha_2 q_1 + \alpha_3 q_2)$
+(\texttt{two\_var\_gws\_exceeds\_one} in \texttt{DualSmale9/TwoVarGWS.lean}).
+Part~(2) observes that $q_2(1, w_2, w_3, z)$ equals
+$P_1^{(9)}(w_3^{-1}, w_2 w_3^{-1}, u_0, \dots, u_4)$ by scale and permutation
+invariance; applying $5$-variable GWS directly to $(u_0, \dots, u_4) \in \cD^5$
+yields $u \in \cD$ with $2520 q_2(w) = \widetilde{Q}_3(w_2, w_3, u)$
+(\texttt{pure\_q3\_unit\_disk\_exceeds\_one} in \texttt{DualSmale9/TwoVarGWS.lean}).
+\end{proof}
+
+Part~(2) is decisive at degree $n = 9$: in the critical near-conjugate and
+moderate-$|w_3|$ regions of Stage~3, expanding $Q_3(w_2, w_3, v)$ in powers of
+$w_3^{-1}$ up to $w_3^{-7}$ suffers severe Taylor remainder growth, whereas the
+rescaled form $\widetilde{Q}_3(w_2, w_3, u)$ depends only on $w_3^{-1}$ and
+$w_3^{-2}$ and never loses the sharp $|z_i| \le |w_3|$ constraint when $w_3$
+varies across a box! In our final certificate, $16{,}780$ leaves ($1{,}406$ in
+Stage~2 and $15{,}374$ in Stage~3) close directly via \texttt{.leafQ3}.
+
+\section{Stage 1d Inner-Radius Cut and Expanded Stage 0 Local Ball}
+\label{sec:stage0-1d}
+
+\subsection{Eliminating the Origin Singularity via Stage~1d}
+Because $H_9(0, v) = 280 \cdot 9 \cdot G_8(v)$ drops below $280$ on $|v| = 1$,
+we cannot prune small $|w_2|$ using $H_9(w_2, \cD)$ alone. However, by modulus
+ordering $|w_3| \ge \max_i |z_i|$, whenever $|w_3| \le 161/200 = 0.805$,
+\emph{all six} critical points $(w_3, z_0, \dots, z_4)$ lie in the smaller disk
+$\overline{D}(0, 161/200)$. Applying $6$-variable GWS on
+$\overline{D}(0, 161/200)$ reduces $2520\, P(1)$ to
+$H_9\!\bigl(w_2, \tfrac{161}{200} u\bigr)$ for $u \in \cD$. Across the
+\emph{entire} upper half unit disk $w_2 \in \cD_+ := \{a \in \cD : \ImPart(a) \ge 0\}$,
+this rescaled degree-$6$ polynomial satisfies $|H_9(w_2, \tfrac{161}{200} u)| > 280$
+uniformly, certified in just \textbf{26 exact-integer leaves}
+(\texttt{stage1d\_cert} in \texttt{DualSmale9/Stage1Certs.lean})!
+
+Consequently, for every configuration surviving Stage~1b ($|w_2| > 167/200$) and
+Stage~1d ($|w_3| > 161/200$), both $w_2$ and $w_3$ are automatically bounded
+well away from zero ($|w_2| > 0.835$, $|w_3| > 0.805$), completely eliminating
+the need for Version~1's $2$-Block Inversion GWS!
+
+\subsection{Expanded Stage~0 Analytic Ball and Two-Leaf Homotopy Closure}
+\begin{theorem}[Expanded Stage~0 Analytic Ball for $n = 9$]
+\label{thm:stage0-9}
+For all $(a, v) \in \cD^2 \setminus \{(1, 1)\}$ satisfying
+\[
+  |a - 1| \le \frac{1}{30}, \qquad |v - 1| \le \frac{1}{5},
+\]
+we have strictly $|H_9(a, v)| > 280$ (i.e., $9|P(1)| > 1$).
+\end{theorem}
+
+\begin{proof}
+Setting $a = 1 + d_1$, $v = 1 + d_2$ with $d_j = x_j + i y_j$, we decompose
+$9 H_9(1 + d_1, 1 + d_2) / 280 = Q_2 + C_3 + R_4$, where
+\begin{align*}
+  Q_2 &= 1 - \frac{1}{8} d_1 - \frac{3}{4} d_2 + \frac{3}{14} d_1 d_2 + \frac{15}{28} d_2^2, \\
+  C_3 &= -\frac{5}{14} d_2^3 - \frac{15}{56} d_1 d_2^2,
+\end{align*}
+and every monomial of $R_4$ has degree $\ge 4$ and is divisible by $d_2^2$.
+Retaining the nonnegative unit-disk slack variables
+$u_j := -x_j - (x_j^2 + y_j^2)/2 \ge 0$ ($j = 1, 2$), we prove
+$|R_4| \le \frac{13}{1000}|d_2|^2$ and
+$|Q_2 + C_3|^2 > \bigl(1 + \frac{13}{1000}|d_2|^2\bigr)^2$
+(\texttt{stage0\_H9\_wide\_ball} in \texttt{DualSmale9/Stage0Expanded.lean}).
+\end{proof}
+
+Combining Theorem~\ref{thm:stage0-9} with two single-leaf degree-$6$ circle
+certificates (\texttt{stage0A1\_cert} for $a = 1$, $|v - 1| \ge 1/5$, and
+\texttt{stage0Box\_cert} for $|a - 1| \le 1/30$, $|v - 1| \ge 1/5$ in disk
+perturbation mode) via affine homotopy and the strict Maximum Modulus Principle
+closes the entire neighborhood $|a - 1| \le 1/30$, $|v| \le 1$,
+$(a, v) \ne (1, 1)$ (\texttt{checkStage0Box\_sound} in
+\texttt{DualSmale9/CertSoundness.lean}).
+
+\section{Adaptive Zero-Trigonometry Stereographic Circle Engine}
+\label{sec:engine}
+
+At degree $n = 8$, the pure Lean~4 checker relied on five precomputed static
+Pythagorean grids of $16$ to $256$ points (\texttt{Grids.lean}). At degree
+$n = 9$, where certain near-boundary leaves require local angular resolution
+equivalent to $512$--$2048$ points on a single short arc while remaining smooth
+everywhere else on $\partial\D$, static grids would waste $95\%$ of their work
+on easy arcs.
+
+We replace static grids completely by an \emph{adaptive dyadic stereographic
+unit-circle bisector} (\texttt{checkCircle5} for degree~$5$ and
+\texttt{checkCircleGen} for degrees $5, 6, 7$ in
+\texttt{DualSmale9/PureKernel.lean}):
+\begin{enumerate}
+  \item \textbf{Exact Stereographic Parametrization}: Every unit-circle point
+    $z \in \partial\D \setminus \{-1\}$ is uniquely represented as
+    $\Phi(t) = \frac{(1 - t^2) + 2 i t}{1 + t^2}$ for $t \in \R$, and the
+    complement of $\{1\}$ by $-\Phi(t)$. Covering $t \in [-1, 1]$ on both
+    semicircles partitions $\partial\D$ into four quarters with \emph{zero
+    trigonometry} and \emph{zero precomputed tables}.
+  \item \textbf{Dyadic Exact-Integer Arcs}: A dyadic interval
+    $I_{p, q} = [(p - 1)/q, (p + 1)/q] \subset [0, 1]$ (with odd $p < q$ and
+    $q = 2^m$) has rational midpoint $t = p/q$, giving the exact Pythagorean
+    point
+    \[
+      u = \pm \frac{(q^2 - p^2) \pm 2 i p q}{q^2 + p^2} \in \partial\D,
+    \]
+    whose denominator is $c = q^2 + p^2 \in \mathbb{N}_{>0}$. Since
+    $|\Phi'(s)| = \frac{2}{1 + s^2} \le \frac{2 q^2}{q^2 + (p - 1)^2}$ for all
+    $s \in I_{p, q}$, every point $z \in \Phi(I_{p, q})$ satisfies
+    $z = u e^{i\phi}$ with exact rational angular radius
+    \[
+      |\phi| \le \frac{2 q}{q^2 + (p - 1)^2} \le \frac{d_u}{S},
+      \qquad d_u := \left\lceil \frac{2 q S}{q^2 + (p - 1)^2} \right\rceil
+    \]
+    (\texttt{stereographic\_arc\_angle\_bound} in \texttt{DualSmale9/CertEngine.lean}).
+  \item \textbf{Adaptive Subdivision + Fast-Fail}: If an arc fails the
+    curvature-aware tangent bound at its midpoint $u$ because the midpoint
+    itself falls below the target threshold, the checker aborts immediately
+    (\texttt{abort = true}); otherwise it bisects into $(2p - 1, 2q)$ and
+    $(2p + 1, 2q)$ up to a per-leaf depth budget \texttt{fuel} ($\le 8$).
+  \item \textbf{Fused Native-\texttt{Int}/\texttt{Nat} Evaluation}: At each arc
+    midpoint, \texttt{checkArcPt5} evaluates all three polynomials
+    $(P_0, u P_0', u^2 P_0'', G_2, u G_2', G_3, u G_3')$ in a single pass
+    sharing $u^2, \dots, u^5$ and $c^5$, uses native GMP \texttt{Nat} ceiling
+    division and $L^1$ derivative bounds (only \emph{one} self-checked Newton
+    \texttt{isqrtU} per circle point), and verifies zero-freeness at the center
+    via exact integer Schur--Cohn (\texttt{schurCohnI5..I7}) plus clopen
+    homotopy (\texttt{DualSmale9/SchurCohn.lean}).
+\end{enumerate}
+
+\section{Global Case Decomposition and Pure Lean 4 Kernel Verification}
+\label{sec:complete}
+
+Define the exact dyadic upper danger region $C_+^{(9)} \subset \cD$ (at scale
+$S = 2^{20} = 1{,}048{,}576$) by
+\[
+  C_+^{(9)} := \left\{a = x + i y \in \cD :\;
+    |a| > \frac{161}{200},\;\; y \ge 0,\;\; x - y \le \frac{5}{8}\right\},
+\]
+and its conjugate $C_-^{(9)} := \overline{C_+^{(9)}}$. Observe that every point
+$a \in C_+^{(9)}$ satisfies $|a - 1| > 1/30$ automatically (since
+$|a - 1| \le 1/30 \implies x - y \ge 29/30 - 1/30 = 14/15 > 5/8$).
+
+Given any $w : \mathrm{Fin}\, 8 \to \C \setminus \{0\}$, the master theorem
+\texttt{dual\_smale\_degree\_9\_complete}
+(\texttt{DualSmale9/DualSmaleNineComplete.lean}) permutes and scales $w$ so
+that $w_0 = 1 \ge |w_1| \ge |w_2| \ge |w_3|, \dots, |w_7|$ and (via
+conjugation) $\ImPart(w_1) \ge 0$, then exhausts all non-extremal
+configurations across seven pure-kernel stages:
+\begin{enumerate}
+  \item \textbf{Stage~1b ($|w_1| \le 167/200$)}: $7$-variable GWS on
+    $\overline{D}(0, 167/200)$ reduces $2520 P(1)$ to
+    $2520 G_9(\frac{167}{200} u)$, certified $> 280$ in \textbf{1 leaf}
+    (\texttt{stage1b\_cert}).
+  \item \textbf{Stage~1d ($|w_2| \le 161/200$)}: $6$-variable GWS on
+    $\overline{D}(0, 161/200)$ reduces to $H_9(w_1, \frac{161}{200} u)$,
+    certified $> 280$ across all of $\cD_+$ in \textbf{26 leaves}
+    (\texttt{stage1d\_cert}).
+  \item \textbf{Double-Crit ($w_0 = w_1 = 1$, $|w_2 - 1| > 1/30$,
+    $\ImPart(w_2) \ge 0$)}: $5$-variable GWS ($\alpha = (1, 0, 0)$) reduces to
+    $Q_1(1, w_2, v)$, certified $> 280$ in \textbf{90 leaves}
+    (\texttt{doubleCrit\_cert}).
+  \item \textbf{Stage~0 ($|a - 1| \le 1/30$, $a \ne 1$)}: closed analytically by
+    Theorem~\ref{thm:stage0-9} plus \textbf{2 leaves}
+    (\texttt{stage0Box\_cert}, \texttt{stage0A1\_cert}).
+  \item \textbf{Stage~1c ($w_1 \notin C_+^{(9)}$, $|w_1| > 161/200$,
+    $|w_1 - 1| > 1/30$, $\ImPart(w_1) \ge 0$)}: closed by $6$-variable GWS
+    ($H_9(w_1, v)$) in \textbf{102 leaves} (\texttt{stage1c\_cert}). The same
+    certificate also eliminates any surviving configuration with
+    $w_1 \in C_+^{(9)}$ and $w_2 \notin C_+^{(9)} \cup C_-^{(9)} \cup \{1\}$
+    after swapping $(w_1, w_2)$ and conjugating if $\ImPart(w_2) < 0$.
+  \item \textbf{Stage~2 ($(w_1, w_2) \in C_+^{(9)} \times C_-^{(9)}$,
+    $|w_2| \le |w_1|$, $|w_1| > 167/200$)}: closed by Theorem~\ref{thm:hybrid-gws}
+    in \textbf{20,782 leaves} ($19{,}376$ linear-combination + $1{,}406$
+    pure-$Q_3$) across $120$ balanced shards (\texttt{S2\_0}..\texttt{S2\_119}).
+  \item \textbf{Stage~3 ($(w_1, w_2) \in C_+^{(9)} \times C_+^{(9)}$,
+    $|w_2| \le |w_1|$, $|w_1| > 167/200$)}: closed by Theorem~\ref{thm:hybrid-gws}
+    in \textbf{79,003 leaves} ($63{,}629$ linear-combination + $15{,}374$
+    pure-$Q_3$) across $399$ balanced shards (\texttt{S3\_0}..\texttt{S3\_398}).
+\end{enumerate}
+
+Every shard imports \emph{only} \texttt{DualSmale9.PureKernel} (zero Mathlib
+imports, $\sim 50$\,MB RAM per worker), chunks its subtree into $\le 8$-leaf
+theorems checked directly via \texttt{by decide +kernel}, and recombines them
+in $O(1)$ via \texttt{combine\_splitX2/Y2/X3/Y3}. Table~\ref{tab:v2-certs}
+summarizes all verified stages and Table~\ref{tab:modules} lists all
+proof-engine modules.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Complete 100\% pure Lean~4.36.0 kernel verification breakdown for
+degree $n = 9$ (zero external verifiers, zero \texttt{sorry}, zero
+\texttt{native\_decide}).}
+\label{tab:v2-certs}
+\begin{tabular}{@{}llrrrl@{}}
+\toprule
+Stage & Certified Region & Leaves & Pure-$Q_3$ & Shards & Lean~4 Module(s) \\
+\midrule
+0 & $|a-1| \le 1/30,\; |v| \le 1$ & 2 & --- & --- & \texttt{Stage0Expanded}, \texttt{Stage1Certs} \\
+1b & $|w_k| \le 167/200$ & 1 & --- & --- & \texttt{Stage1Certs} (\texttt{stage1b\_cert}) \\
+1d & $|w_2| \le 161/200,\; w_1 \in \cD_+$ & 26 & --- & --- & \texttt{Stage1Certs} (\texttt{stage1d\_cert}) \\
+DC & $w_0 = w_1 = 1,\; |w_2-1| > 1/30$ & 90 & --- & --- & \texttt{Stage1Certs} (\texttt{doubleCrit\_cert}) \\
+1c & $w_1 \in \cD_+ \setminus C_+^{(9)},\; |w_1|>161/200$ & 102 & --- & --- & \texttt{Stage1Certs} (\texttt{stage1c\_cert}) \\
+2 & $(w_1, w_2) \in C_+^{(9)} \times C_-^{(9)}$ & 20,782 & 1,406 & 120 & \texttt{Stage2Cert} (\texttt{S2\_0}..\texttt{S2\_119}) \\
+3 & $(w_1, w_2) \in C_+^{(9)} \times C_+^{(9)}$ & 79,003 & 15,374 & 399 & \texttt{Stage3Cert} (\texttt{S3\_0}..\texttt{S3\_398}) \\
+\midrule
+\textbf{Total} & \textbf{All of $(\C \setminus \{0\})^8$}
+  & \textbf{100,006} & \textbf{16,780} & \textbf{519} & \textbf{\texttt{DualSmaleNineComplete} (PASS)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Formal Verification Architecture and Reproducibility}
+\label{sec:repro}
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Summary of Lean~4.36.0 proof-engine modules for degree $n = 9$
+(zero \texttt{sorry}, zero \texttt{native\_decide}).}
+\label{tab:modules}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Module (\texttt{DualSmale9/.*}) & Lines & Role \\
+\midrule
+\texttt{GraceWalshSzego} & 542 & Laguerre polar deriv., GWS on $\overline{D}(0, r)$, \texttt{symMultiaffine\_succ} \\
+\texttt{PolynomialReduction} & 353 & Exact $2520$-identities for $P(1)$, $G_9$, $H_9$, reciprocal $Q_j$ \\
+\texttt{SchurCohn} & 1,076 & Min.\ modulus, clopen homotopy, Schur--Cohn (deg.\ $4$--$7$), arc tangent \\
+\texttt{Stage0Expanded} & 334 & Analytic wide ball $|a-1| \le 1/30$, $|v-1| \le 1/5$ \\
+\texttt{TwoVarGWS} & 415 & Scale/conj/perm invariance, $Q_1, Q_2, Q_3$, hybrid 2-var + pure-$Q_3$ GWS \\
+\texttt{PureKernel} (zero Mathlib) & 923 & Pure-\texttt{Init} exact-$\Z$ engine, stereographic bisector, tree combiners \\
+\texttt{CertEngine} & 2,133 & Soundness of stereographic bisection, fused eval, Schur--Cohn \\
+\texttt{CertSoundness} & 970 & Soundness for Stage~0, 1b, 1d, Double-Crit, Stage~1c \\
+\texttt{TwoVarSoundness} & 2,147 & Soundness for \texttt{buildP1\_9}, \texttt{buildP2\_9}, \texttt{buildQ3Pure\_9}, Stages~2--3 \\
+\texttt{DualSmaleNineComplete} & 457 & Unconditional theorem \texttt{dual\_smale\_degree\_9\_complete} \\
+\midrule
+\textbf{Proof engine total} & \textbf{9,350} & \textbf{+ 520 pure-kernel cert modules (zero Mathlib)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The entire proof can be independently audited from source in Lean~4.36.0 with
+three commands (on cached Mathlib, the 10-module proof engine compiles in
+under $45$\,s and all $520$ pure-kernel certificate modules verify in parallel
+in $3$\,h~$30$\,m wall-clock time at $801\%$ CPU across $10$ cores on an Apple
+M5 machine):
+\begin{verbatim}
+  cd lean
+  lake exe cache get
+  lake build DualSmale9
+  lake env lean check_axioms.lean
+\end{verbatim}
+The axiom audit confirms that \texttt{DualSmale.dual\_smale\_degree\_9\_complete}
+and all certificate theorems depend strictly on the standard axioms
+\texttt{[propext, Classical.choice, Quot.sound]} (with \texttt{stage0Box\_cert},
+\texttt{stage0A1\_cert}, and \texttt{stage1b\_cert} depending solely on
+\texttt{[propext]}), with zero \texttt{sorryAx} and zero
+\texttt{Lean.ofReduceBool}.
+
+\begin{thebibliography}{10}
+
+\bibitem{AdamczewskiColbrook2026}
+B.~Adamczewski and M.~J.~Colbrook,
+\emph{Disproof of Smale's mean value conjecture},
+arXiv:2610.36158, 2026.
+
+\bibitem{Besevic2026n8v2}
+I.~Besevic,
+\emph{The Dual Smale Mean Value Conjecture for Degree Eight: A Complete Pure
+Lean 4 Kernel Proof via Two-Variable Grace--Walsh--Szego Collapse},
+Preprint, 2026.
+
+\bibitem{Besevic2026n9v1}
+I.~Besevic,
+\emph{The Dual Smale Mean Value Conjecture for Degree Nine},
+Preprint (Version~1, hybrid Lean~4 + outward-rounded Rust verification), 2026.
+
+\bibitem{DubininSugawa2009}
+V.~N.~Dubinin and T.~Sugawa,
+\emph{Dual mean value problem for complex polynomials},
+Proc.\ Japan Acad.\ Ser.\ A Math.\ Sci.\ \textbf{85} (2009), no.~9, 135--137.
+
+\bibitem{Goel2026}
+A.~Goel,
+\emph{The sharp constant in Smale's mean value problem},
+Preprint, 2026.
+
+\bibitem{HKK2025}
+A.~Hinkkanen, I.~R.~Kayumov, and D.~M.~Khammatova,
+\emph{Dual mean value conjecture for polynomials of degree up to 7},
+Constr.\ Approx.\ (2025), arXiv:2303.17586.
+
+\bibitem{JatarNg2026}
+A.~Jatar and T.~W.~Ng,
+\emph{An improved lower bound for the dual Smale mean value conjecture},
+arXiv:2608.27047, 2026.
+
+\bibitem{Ng2009}
+T.~W.~Ng,
+\emph{Smale's mean value conjecture and the dual problem},
+in \emph{Complex Analysis and Potential Theory}, World Scientific, 2009.
+
+\bibitem{Smale1981}
+S.~Smale,
+\emph{The fundamental theorem of algebra and complexity theory},
+Bull.\ Amer.\ Math.\ Soc.\ (N.S.) \textbf{4} (1981), no.~1, 1--36.
+
+\bibitem{Tang2025}
+Q.~Tang,
+\emph{The dual Smale mean value conjecture for odd polynomials},
+arXiv:2510.16875, 2025.
+
+\end{thebibliography}
+
+\end{document}

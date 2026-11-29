@@ -1,0 +1,10 @@
+.lake/
+lean/.lake/
+scripts/gen_n9_certs/target/
+*.olean
+*.ilean
+*.aux
+*.log
+*.out
+*.toc
+.DS_Store

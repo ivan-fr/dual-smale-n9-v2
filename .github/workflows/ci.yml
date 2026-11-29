@@ -1,0 +1,41 @@
+name: Verify Dual Smale Degree 9 (Pure Lean 4)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lean-verify:
+    name: 100% Pure Lean 4.36.0 Kernel Verification & Axiom Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch Mathlib cache and build complete pure Lean 4 proof
+        working-directory: lean
+        run: |
+          lake exe cache get
+          lake build DualSmale9
+
+      - name: Audit zero sorryAx, zero native_decide (ofReduceBool), standard axioms only
+        working-directory: lean
+        run: |
+          lake env lean check_axioms.lean | tee axioms.log
+          grep -q "DualSmale.dual_smale_degree_9_complete" axioms.log
+          if grep -E "sorryAx|ofReduceBool|Lean\.trustCompiler" axioms.log; then
+            echo "ERROR: Forbidden axiom detected!"
+            exit 1
+          fi
+          if grep -E "depends on axioms:" axioms.log | grep -vE "\[(propext, Classical\.choice, Quot\.sound|propext, Quot\.sound|Classical\.choice, Quot\.sound|propext|Quot\.sound)\]" ; then
+            echo "ERROR: Unexpected axiom detected!"
+            exit 1
+          fi
+          echo "All Lean 4 theorems verified with strictly standard axioms only."
