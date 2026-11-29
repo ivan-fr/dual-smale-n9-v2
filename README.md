@@ -6,9 +6,21 @@
 
 **Zenodo Preprint & Archive:** [https://zenodo.org/records/24646133](https://zenodo.org/records/24646133) (DOI: `10.5281/zenodo.24646133`, Concept DOI: `10.5281/zenodo.24646132`)
 
-Complete, unconditional, **100% pure Lean 4.36.0 kernel proof** of the **Dual Smale Mean Value Conjecture** for all complex polynomials of degree $n = 9$, together with strict uniqueness of the extremal family $P_9(z) = \frac{1 - (1 - c z)^9}{9 c}$:
+Complete, unconditional, **100% pure Lean 4.36.0 kernel proof** of the **Dual Smale Mean Value Conjecture** for all complex polynomials `P : ℂ[X]` of degree $n = 9$, together with strict uniqueness of the extremal family $P_9(z) = \frac{1 - (1 - c z)^9}{9 c}$ — including the general all-degree ($n \ge 2$) Fundamental Theorem of Algebra factorization bridge `DualSmale.exists_invCrits_representation` (`DualSmale9/PolynomialBridge.lean`):
 
 ```lean
+-- End-to-end literal Polynomial ℂ theorem (DualSmale9/PolynomialBridge.lean)
+theorem DualSmale.dual_smale_degree_9_polynomial (P : ℂ[X])
+    (hdeg : P.natDegree = 9) (hP0 : P.eval 0 = 0) (hP'0 : (derivative P).eval 0 = 1) :
+    ∃ ζ : ℂ, ζ ≠ 0 ∧ (derivative P).eval ζ = 0 ∧ (1 : ℝ) / 9 ≤ ‖P.eval ζ / ζ‖
+
+-- Strict dichotomy with unique extremal characterization
+theorem DualSmale.dual_smale_degree_9_polynomial_strict (P : ℂ[X])
+    (hdeg : P.natDegree = 9) (hP0 : P.eval 0 = 0) (hP'0 : (derivative P).eval 0 = 1) :
+    (∃ ζ : ℂ, ζ ≠ 0 ∧ (derivative P).eval ζ = 0 ∧ (1 : ℝ) / 9 < ‖P.eval ζ / ζ‖) ∨
+    (∃ c : ℂ, c ≠ 0 ∧ ∀ z : ℂ, P.eval z = (1 - (1 - c * z) ^ 9) / (9 * c))
+
+-- Underlying inverse-critical-point theorem (DualSmale9/DualSmaleNineComplete.lean)
 theorem DualSmale.dual_smale_degree_9_complete (w : Fin 8 → ℂ) (hw : ∀ j, w j ≠ 0) :
     (∃ j : Fin 8, 1 < ‖(9 : ℂ) * dualSmaleQuotient 9 w j‖) ∨
     (∀ j : Fin 8, w j = w 0)
@@ -30,7 +42,7 @@ theorem DualSmale.dual_smale_degree_9_complete (w : Fin 8 → ℂ) (hw : ∀ j, 
 | Arithmetic & Circle Engine | IEEE-754 `f64` outward + trig | **Exact native `Int`/`Nat` ($S = 2^{20}$), adaptive stereographic bisection (zero trig, zero grid tables)** |
 | Stage 0 Analytic Ball | $\max(\|a-1\|, \|v-1\|) \le 1/100$ | **$\|a-1\| \le 1/30,\; \|v-1\| \le 1/5$ (2 leaves)** |
 | Total Certificate Leaves | 107,256,687 nodes | **100,006 exact-`Int` leaves (1,072× reduction)** |
-| Proof Engine | 2,000 lines (28 theorems) | **9,350 lines + 520 zero-Mathlib cert modules** |
+| Proof Engine | 2,000 lines (28 theorems) | **9,601 lines + 520 zero-Mathlib cert modules** |
 | Axioms | `[propext, Classical.choice, Quot.sound]` | **`[propext, Classical.choice, Quot.sound]`** |
 
 1. **Hybrid Two-Variable Simultaneous Grace–Walsh–Szegő Collapse (`DualSmale9/TwoVarGWS.lean`)**: Fixing the three largest-reciprocal critical points $(1, w_2, w_3)$ and collapsing the remaining five variables $(z_0,\dots,z_4)$ simultaneously into a single degree-5 polynomial via either (a) complex linear combinations $\alpha_1 Q_1 + \alpha_2 Q_2 + \alpha_3 Q_3$ on $\overline{D}(0, |w_3|)$, or (b) the exact **pure-$Q_3$ unit-disk rescaling** $u_i = z_i / w_3 \in \overline{\mathbb{D}}$ (which is only quadratic in $w_3^{-1}$ and closes 16,780 leaves directly).
@@ -64,6 +76,9 @@ lake env lean check_axioms.lean
 
 Verified output of `lake env lean check_axioms.lean`:
 ```text
+'DualSmale.exists_invCrits_representation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DualSmale.dual_smale_degree_9_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DualSmale.dual_smale_degree_9_polynomial_strict' depends on axioms: [propext, Classical.choice, Quot.sound]
 'DualSmale.dual_smale_degree_9_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
 'DualSmale.stage0Box_cert' depends on axioms: [propext]
 'DualSmale.stage0A1_cert' depends on axioms: [propext]

@@ -55,8 +55,12 @@ Lean~4 formalization of the analytic framework with an external outward-rounded
 Rust branch-and-bound certifier over $107{,}256{,}687$ nodes in $14$ real
 dimensions. In the present paper, we \emph{eliminate the external Rust verifier
 completely} and establish a 100\% self-contained, unconditional proof verified
-entirely inside the Lean~4.36.0 C++ kernel
-(\texttt{DualSmale.dual\_smale\_degree\_9\_complete}), with zero \texttt{sorry},
+entirely inside the Lean~4.36.0 C++ kernel directly for arbitrary complex
+polynomials $P \in \C[X]$ (\texttt{DualSmale.dual\_smale\_degree\_9\_polynomial}
+and \texttt{DualSmale.dual\_smale\_degree\_9\_polynomial\_strict}, connected via
+a general all-degree Fundamental Theorem of Algebra factorization bridge
+\texttt{DualSmale.exists\_invCrits\_representation} to
+\texttt{DualSmale.dual\_smale\_degree\_9\_complete}), with zero \texttt{sorry},
 zero \texttt{admit}, zero \texttt{native\_decide}, and strictly the three
 standard axioms \texttt{[propext, Classical.choice, Quot.sound]}.
 
@@ -118,20 +122,41 @@ Moreover, equality holds in~\eqref{eq:dual-smale-9} if and only if
 $P(z) = \frac{1 - (1 - c z)^9}{9 c}$ for some $c \in \C \setminus \{0\}$.
 \end{theorem}
 
-Writing the eight nonzero critical points of $P$ in reciprocal form
-$w_j = 1/\zeta_j \in \C \setminus \{0\}$ ($j \in \{0, \dots, 7\}$) so that
-$P'(z) = \prod_{k=0}^{7} (1 - w_k z)$, Theorem~\ref{thm:main} is formalized
-verbatim in Lean~4.36.0 (\texttt{DualSmale9/DualSmaleNineComplete.lean}) as:
+Theorem~\ref{thm:main} is formalized directly over arbitrary complex polynomials
+\texttt{P : C[X]} in Lean~4.36.0 (\texttt{DualSmale9/PolynomialBridge.lean}) as:
+\begin{verbatim}
+theorem dual_smale_degree_9_polynomial (P : C[X])
+    (hdeg : P.natDegree = 9) (hP0 : P.eval 0 = 0)
+    (hP'0 : (derivative P).eval 0 = 1) :
+    exists zeta : C, zeta != 0 /\ (derivative P).eval zeta = 0 /\
+      (1 : R) / 9 <= ||P.eval zeta / zeta||
+
+theorem dual_smale_degree_9_polynomial_strict (P : C[X])
+    (hdeg : P.natDegree = 9) (hP0 : P.eval 0 = 0)
+    (hP'0 : (derivative P).eval 0 = 1) :
+    (exists zeta : C, zeta != 0 /\ (derivative P).eval zeta = 0 /\
+      (1 : R) / 9 < ||P.eval zeta / zeta||) \/
+    (exists c : C, c != 0 /\ forall z : C,
+      P.eval z = (1 - (1 - c * z) ^ 9) / (9 * c))
+\end{verbatim}
+The general all-degree ($n \ge 2$) Fundamental Theorem of Algebra bridge
+\texttt{exists\_invCrits\_representation} factors $P'$ over $\C$ via
+\texttt{Complex.isAlgClosed}, extracts the eight nonzero reciprocal critical
+points $w_j = 1/\zeta_j \in \C \setminus \{0\}$ satisfying
+$P'(z) = \prod_{k=0}^{7} (1 - w_k z)$, and hands off to the underlying
+inverse-critical-point theorem \texttt{dual\_smale\_degree\_9\_complete}
+(\texttt{DualSmale9/DualSmaleNineComplete.lean}):
 \begin{verbatim}
 theorem dual_smale_degree_9_complete
     (w : Fin 8 -> C) (hw : forall j, w j != 0) :
     (exists j : Fin 8, 1 < ||(9 : C) * dualSmaleQuotient 9 w j||) \/
     (forall j : Fin 8, w j = w 0)
 \end{verbatim}
-This theorem is verified \emph{entirely} inside the Lean~4.36.0 C++ kernel,
-with zero external Rust, C, or Python code in the trusted computing base, zero
-\texttt{native\_decide} (\texttt{Lean.ofReduceBool}), and depending strictly on
-the three standard axioms \texttt{[propext, Classical.choice, Quot.sound]}.
+Every step from arbitrary $P \in \C[X]$ to the strict dichotomy is verified
+\emph{entirely} inside the Lean~4.36.0 C++ kernel, with zero external Rust, C,
+or Python code in the trusted computing base, zero \texttt{native\_decide}
+(\texttt{Lean.ofReduceBool}), and depending strictly on the three standard
+axioms \texttt{[propext, Classical.choice, Quot.sound]}.
 
 \subsection{Degree \texorpdfstring{$n = 9$}{n = 9}: The Qualitative Singularity Barrier}
 Normalizing by a minimal-modulus critical point $\zeta_0 = 1$, the remaining
@@ -177,7 +202,7 @@ Arithmetic & IEEE-754 \texttt{f64} outward rounding & \textbf{Exact $\Z$ fixed-p
 Circle engine & Fixed polar boxes + trig & \textbf{Adaptive stereographic bisection (zero trig)} \\
 Stage~0 ball & $\max(|a-1|, |v-1|) \le 1/100$ & \textbf{$|a-1| \le 1/30,\; |v-1| \le 1/5$ ($2$ leaves)} \\
 Cert.\ leaves & $107{,}256{,}687$ nodes & \textbf{$100{,}006$ exact-$\Z$ leaves ($1{,}072\times$ less)} \\
-Proof engine & 2,000 lines (28 theorems) & \textbf{9,350 lines + 520 pure-kernel cert modules} \\
+Proof engine & 2,000 lines (28 theorems) & \textbf{9,601 lines + 520 pure-kernel cert modules} \\
 Axioms & \texttt{propext, Classical.choice, Quot.sound} & \textbf{\texttt{propext, Classical.choice, Quot.sound}} \\
 \bottomrule
 \end{tabular}
@@ -472,14 +497,15 @@ Module (\texttt{DualSmale9/.*}) & Lines & Role \\
 \texttt{CertSoundness} & 970 & Soundness for Stage~0, 1b, 1d, Double-Crit, Stage~1c \\
 \texttt{TwoVarSoundness} & 2,147 & Soundness for \texttt{buildP1\_9}, \texttt{buildP2\_9}, \texttt{buildQ3Pure\_9}, Stages~2--3 \\
 \texttt{DualSmaleNineComplete} & 457 & Unconditional theorem \texttt{dual\_smale\_degree\_9\_complete} \\
+\texttt{PolynomialBridge} & 251 & All-$n$ FTA factorization bridge + literal $\C[X]$ theorems \\
 \midrule
-\textbf{Proof engine total} & \textbf{9,350} & \textbf{+ 520 pure-kernel cert modules (zero Mathlib)} \\
+\textbf{Proof engine total} & \textbf{9,601} & \textbf{+ 520 pure-kernel cert modules (zero Mathlib)} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 The entire proof can be independently audited from source in Lean~4.36.0 with
-three commands (on cached Mathlib, the 10-module proof engine compiles in
+three commands (on cached Mathlib, the 11-module proof engine compiles in
 under $45$\,s and all $520$ pure-kernel certificate modules verify in parallel
 in $3$\,h~$30$\,m wall-clock time at $801\%$ CPU across $10$ cores on an Apple
 M5 machine):
@@ -489,11 +515,14 @@ M5 machine):
   lake build DualSmale9
   lake env lean check_axioms.lean
 \end{verbatim}
-The axiom audit confirms that \texttt{DualSmale.dual\_smale\_degree\_9\_complete}
-and all certificate theorems depend strictly on the standard axioms
-\texttt{[propext, Classical.choice, Quot.sound]} (with \texttt{stage0Box\_cert},
-\texttt{stage0A1\_cert}, and \texttt{stage1b\_cert} depending solely on
-\texttt{[propext]}), with zero \texttt{sorryAx} and zero
+The axiom audit confirms that \texttt{exists\_invCrits\_representation},
+\texttt{dual\_smale\_degree\_9\_polynomial},
+\texttt{dual\_smale\_degree\_9\_polynomial\_strict},
+\texttt{dual\_smale\_degree\_9\_complete},
+and all certificate theorems (in namespace \texttt{DualSmale}) depend strictly
+on the standard axioms \texttt{[propext, Classical.choice, Quot.sound]} (with
+\texttt{stage0Box\_cert}, \texttt{stage0A1\_cert}, and \texttt{stage1b\_cert}
+depending solely on \texttt{[propext]}), with zero \texttt{sorryAx} and zero
 \texttt{Lean.ofReduceBool}.
 
 \begin{thebibliography}{10}

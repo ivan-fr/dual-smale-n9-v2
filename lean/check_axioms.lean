@@ -1,5 +1,9 @@
 import DualSmale9.DualSmaleNineComplete
+import DualSmale9.PolynomialBridge
 
+#print axioms DualSmale.exists_invCrits_representation
+#print axioms DualSmale.dual_smale_degree_9_polynomial
+#print axioms DualSmale.dual_smale_degree_9_polynomial_strict
 #print axioms DualSmale.dual_smale_degree_9_complete
 #print axioms DualSmale.stage0Box_cert
 #print axioms DualSmale.stage0A1_cert

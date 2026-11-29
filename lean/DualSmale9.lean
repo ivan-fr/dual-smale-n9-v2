@@ -11,3 +11,4 @@ import DualSmale9.Stage1Certs
 import DualSmale9.Stage2Cert
 import DualSmale9.Stage3Cert
 import DualSmale9.DualSmaleNineComplete
+import DualSmale9.PolynomialBridge
